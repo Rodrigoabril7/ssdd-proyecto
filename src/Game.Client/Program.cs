@@ -9,9 +9,12 @@ var configuration = new ConfigurationBuilder()
     .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
     .AddEnvironmentVariables()
     .Build();
-// 1. Cargar configuración de rabbitMQ en la variable rabbitOptions y 
-// 2. Crear instancia de RabbitGameEventSubscriber con la configuración cargada.
 
+// 1. Cargar configuración de rabbitMQ en la variable rabbitOptions y 
+var rabbitOptions = RabbitMqConnectionOptions.FromConfiguration(configuration);
+
+// 2. Crear instancia de RabbitGameEventSubscriber con la configuración cargada.
+await using var rabbitSubscriber = new RabbitGameEventSubscriber(rabbitOptions);
 //--------
 
 
@@ -22,7 +25,7 @@ await using var grpcClient = new GrpcGameClient(serverAddress);
 var ansiConsole = AnsiConsole.Console;
 
 //Cuando se esté implementando rabbitMQ, sustituir null por el suscriptor de eventos creado en el paso 2.
-var consoleGame = new ConsoleGame(grpcClient, null, ansiConsole);
+var consoleGame = new ConsoleGame(grpcClient, rabbitSubscriber, ansiConsole);
 if (Console.IsInputRedirected ||
     Console.IsOutputRedirected ||
     !ansiConsole.Profile.Capabilities.Interactive)
