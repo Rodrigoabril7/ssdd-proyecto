@@ -30,7 +30,6 @@ public sealed class GameGrpcService : GameService.GameServiceBase
             {
                 State = ToContract(result.State),
                 PlayerId = result.PlayerId.ToString("D"),
-                EventDeliveryWarning = result.EventDeliveryWarning ?? string.Empty
             };
 
         }  
