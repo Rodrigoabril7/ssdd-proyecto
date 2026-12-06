@@ -15,6 +15,11 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
     public GrpcGameClient(string serverAddress, HttpMessageHandler? httpHandler = null)
     {
         // inicializa y cliente gRPC con la dirección del servidor y el manejador HTTP opcional.
+        _channel = GrpcChannel.ForAddress(serverAddress, new GrpcChannelOptions
+        {
+            HttpHandler = httpHandler
+        });
+        _client = new GameService.GameServiceClient(_channel);
     }
 
     public Task<CreateGameResult> CreateGameAsync(
@@ -27,16 +32,35 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
             1. Prepara la solicitud gRPC. Crea un objeto CreateGameRequest y asigna:
                 A Name, el nombre de la partida recibido en el parámetro name.
                 A PlayerCount, el número de jugadores recibido en playerCount.
+            */
+            var request = new CreateGameRequest
+            {
+                Name = name,
+                PlayerCount = playerCount
+            };
+
+            /*
             2. Llama al servidor. Usa _client.CreateGameAsync con la solicitud anterior y pasa cancellationToken como token de cancelación. Espera la respuesta con await y guárdala en una variable, por ejemplo reply.
+            */
+            var reply = await _client.CreateGameAsync(request, cancellationToken: cancellationToken);
+
+            /*
             3. Convierte el estado recibido. La respuesta contiene el estado de la partida en reply.State, expresado con los tipos del contrato gRPC. Pásalo a ToSnapshot y guarda el resultado en state, que utiliza los modelos de la aplicación.
+            */
+            var state = ToSnapshot(reply.State);
 
+            /*
             4. Obtén el identificador del jugador. El servidor devuelve reply.PlayerId como texto. Pásalo a ParseRequiredGuid junto con "jugador" para obtener un GUID obligatorio y detectar un identificador inválido.
+            */
+            var playerId = ParseRequiredGuid(reply.PlayerId, "jugador");
 
+            /*
             5. Devuelve el resultado. Crea un CreateGameResult con estos tres datos, en orden:
                 state.Id: identificador de la partida recién creada.
                 ParseRequiredGuid(reply.PlayerId, "jugador"): El GUID del jugador obtenido en el paso anterior.
                 state: la instantánea completa del estado inicial.
             */
+            return new CreateGameResult(state.Id, playerId, state);
         }, cancellationToken);
 
     public Task<JoinGameResult> JoinGameAsync(string name, CancellationToken cancellationToken) =>
@@ -44,15 +68,39 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
         {
             /*
             1. Prepara la solicitud gRPC. Crea un objeto JoinGameRequest y asigna a su propiedad Name el nombre de la partida recibido en el parámetro name.
+            */
+            var request = new JoinGameRequest
+            {
+                Name = name
+            };
+
+            /*
             2. Llama al servidor. Usa _client.JoinGameAsync con la solicitud anterior y pasa cancellationToken como token de cancelación. Espera la respuesta con await y guárdala en una variable, por ejemplo reply.
+            */
+            var reply = await _client.JoinGameAsync(request, cancellationToken: cancellationToken);
+
+            /*
             3. Obtén el identificador del jugador. El servidor devuelve reply.PlayerId como texto. Pásalo a ParseRequiredGuid junto con "jugador" para obtener un GUID obligatorio y detectar un identificador inválido.
+            */
+            var playerId = ParseRequiredGuid(reply.PlayerId, "jugador");
+
+            /*
             4. Convierte el estado recibido. Pasa reply.State, expresado con los tipos del contrato gRPC, a ToSnapshot para obtener una instantánea con los modelos de la aplicación.
+            */
+            var state = ToSnapshot(reply.State);
+
+            /*
             5. Procesa la advertencia. Pasa reply.EventDeliveryWarning a EmptyToNull para convertir una advertencia vacía en null.
+            */
+            var warning = EmptyToNull(reply.EventDeliveryWarning);
+
+            /*
             6. Devuelve el resultado. Crea un JoinGameResult con estos tres datos, en orden:
                 El GUID del jugador obtenido en el paso 3.
                 La instantánea del estado obtenida en el paso 4.
                 La advertencia procesada en el paso 5.
             */
+            return new JoinGameResult(playerId, state, warning);
         }, cancellationToken);
 
     public Task<GameSnapshot> GetStateAsync(Guid gameId, CancellationToken cancellationToken) =>
@@ -74,11 +122,40 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
             1. Prepara la solicitud gRPC. Crea un objeto RollRequest y asigna:
                 A GameId, el identificador de partida gameId convertido a texto en formato GUID "D".
                 A PlayerId, el identificador playerId convertido al mismo formato.
+            */
+            var request = new RollRequest
+            {
+                GameId = gameId.ToString("D"),
+                PlayerId = playerId.ToString("D")
+            };
+
+            /*
             2. Llama al servidor. Usa _client.RollAsync con la solicitud anterior y pasa cancellationToken como token de cancelación. Espera la respuesta con await y guárdala en una variable, por ejemplo reply.
+            */
+            var reply = await _client.RollAsync(request, cancellationToken: cancellationToken);
+
+            /*
             3. Obtén el identificador del jugador. Pasa reply.PlayerId a ParseRequiredGuid junto con "jugador" para convertir el texto recibido en un GUID obligatorio y detectar un identificador inválido.
+            */
+            var returnedPlayerId = ParseRequiredGuid(reply.PlayerId, "jugador");
+
+            /*
             4. Recoge los dados. Obtén reply.FirstDie y reply.SecondDie, que contienen los valores de los dos dados devueltos por el servidor.
+            */
+            var firstDie = reply.FirstDie;
+            var secondDie = reply.SecondDie;
+
+            /*
             5. Convierte el estado recibido. Pasa reply.State a ToSnapshot para obtener una instantánea con los modelos de la aplicación.
+            */
+            var state = ToSnapshot(reply.State);
+
+            /*
             6. Procesa la advertencia. Pasa reply.EventDeliveryWarning a EmptyToNull para convertir una advertencia vacía en null.
+            */
+            var warning = EmptyToNull(reply.EventDeliveryWarning);
+
+            /*
             7. Devuelve el resultado. Crea un RollResult con estos cinco datos, en orden:
                 El GUID del jugador.
                 El valor del primer dado.
@@ -86,6 +163,7 @@ public sealed class GrpcGameClient : IPlayerGameClient, IAsyncDisposable
                 La instantánea del estado.
                 La advertencia procesada.
             */
+            return new RollResult(returnedPlayerId, firstDie, secondDie, state, warning);
         }, cancellationToken);
 
     private static async Task<T> CallAsync<T>(
