@@ -2,29 +2,27 @@ using Game.Client;
 using Microsoft.Extensions.Configuration;
 using Spectre.Console;
 
-var serverAddress = Environment.GetEnvironmentVariable("GAME_SERVER_ADDRESS") ?? "http://localhost:5000";
-
 var configuration = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
     .AddJsonFile("appsettings.json", optional: false, reloadOnChange: false)
     .AddEnvironmentVariables()
     .Build();
 
-// 1. Cargar configuración de rabbitMQ en la variable rabbitOptions y 
+var serverAddress = configuration["GAME_SERVER_ADDRESS"]
+    ?? configuration["GameServer:Address"]
+    ?? "http://localhost:5000";
+
+// 1. Cargar configuración de rabbitMQ en la variable rabbitOptions
 var rabbitOptions = RabbitMqConnectionOptions.FromConfiguration(configuration);
 
-// 2. Crear instancia de RabbitGameEventSubscriber con la configuración cargada.
+// 2. Crear instancia de RabbitGameEventSubscriber con la configuración cargada
 await using var rabbitSubscriber = new RabbitGameEventSubscriber(rabbitOptions);
-//--------
 
-
-// Aquí se crea el cliente gRPC y se pasa la dirección del servidor:
+// 3. Crear el cliente gRPC con la dirección del servidor
 await using var grpcClient = new GrpcGameClient(serverAddress);
-
 
 var ansiConsole = AnsiConsole.Console;
 
-//Cuando se esté implementando rabbitMQ, sustituir null por el suscriptor de eventos creado en el paso 2.
 var consoleGame = new ConsoleGame(grpcClient, rabbitSubscriber, ansiConsole);
 if (Console.IsInputRedirected ||
     Console.IsOutputRedirected ||
